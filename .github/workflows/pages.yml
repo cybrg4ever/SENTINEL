@@ -18,7 +18,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest -v test_auth
+      - run: python3 -m unittest discover -v
       - uses: actions/configure-pages@v5
       - run: mkdir site && cp index.html brand.webp favicon.webp mark.svg site/
       - uses: actions/upload-pages-artifact@v3

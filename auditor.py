@@ -1,5 +1,6 @@
 """Read-only HTTP response security configuration audit. Python 3.10+."""
 import argparse
+from datetime import datetime, timezone
 import http.client
 import json
 import ssl
@@ -13,10 +14,18 @@ class Policies(HTMLParser):
         super().__init__()
         self.csp = False
         self.referrer = False
+        self.insecure_resources = 0
+        self.insecure_forms = 0
     def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in {"script", "img", "iframe", "audio", "video", "source", "embed", "link"}:
+            key = "href" if tag == "link" else "src"
+            if (a.get(key) or "").strip().lower().startswith("http://"):
+                self.insecure_resources += 1
+        if tag == "form" and (a.get("action") or "").strip().lower().startswith("http://"):
+            self.insecure_forms += 1
         if tag != "meta":
             return
-        a = dict(attrs)
         content = (a.get("content") or "").strip().lower()
         if (a.get("http-equiv") or "").lower() == "content-security-policy":
             self.csp |= bool(re.search(r"(?:^|;)\s*(?:default-src|script-src)\s+\S", content))
@@ -46,7 +55,20 @@ def assess(headers, scheme, html=None):
         check(scheme == "https" and "secure" not in attrs, "Cookie without Secure attribute", "Set Secure on sensitive cookies.")
         check("httponly" not in attrs, "Cookie without HttpOnly attribute", "Set HttpOnly on session cookies that do not need JavaScript access.")
         check("samesite" not in attrs, "Cookie without explicit SameSite", "Choose an explicit SameSite policy appropriate to the application.")
+    check(scheme == "https" and policies.insecure_resources > 0, "HTTP resource references in HTTPS page", "Review the insecure resource references and serve resources over HTTPS. Browser enforcement may block or upgrade them.")
+    check(scheme == "https" and policies.insecure_forms > 0, "HTTP form destination observed", "Ensure form destinations use HTTPS; review whether any sensitive values could be transmitted.")
     return findings
+
+def certificate_review(cert, now=None):
+    if not cert or not cert.get("notAfter"):
+        return None, []
+    now = now or datetime.now(timezone.utc)
+    expiry = datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), timezone.utc)
+    days = (expiry - now).days
+    findings = []
+    if days <= 30:
+        findings.append({"severity": "Review", "title": "TLS certificate expiration approaching", "remediation": "Verify certificate renewal before expiration."})
+    return {"expires_at": expiry.isoformat(), "days_remaining": days, "verified": True}, findings
 
 def audit(url):
     u = urlsplit(url)
@@ -56,14 +78,18 @@ def audit(url):
             if u.scheme == "https" else http.client.HTTPConnection(u.hostname, u.port, timeout=10))
     try:
         conn.request("GET", u.path or "/", headers={"User-Agent": "WebsiteConfigurationAuditor/2.0"})
+        tls = None
+        tls_findings = []
+        if u.scheme == "https" and conn.sock is not None:
+            tls, tls_findings = certificate_review(conn.sock.getpeercert())
         response = conn.getresponse()
         html = None
         if response.status == 200 and response.getheader("Content-Type", "").split(";")[0].strip().lower() == "text/html":
             body = response.read(524289)
             if len(body) <= 524288:
                 html = body.decode("utf-8", errors="replace")
-        findings = assess(response.getheaders(), u.scheme, html)
-        return {"schema": 1, "status": response.status, "scope": "Single GET response; HTML analysis limited to 512 KiB; no redirects or exploit tests.", "html_reviewed": html is not None, "findings": findings}
+        findings = assess(response.getheaders(), u.scheme, html) + tls_findings
+        return {"schema": 1, "status": response.status, "scope": "Single GET response; HTML analysis limited to 512 KiB; no redirects or exploit tests.", "html_reviewed": html is not None, "tls": tls, "assessed_at": datetime.now(timezone.utc).isoformat(), "findings": findings}
     finally:
         conn.close()
 
