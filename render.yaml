@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: sentinel-security
+    runtime: python
+    plan: free
+    buildCommand: python -m py_compile app.py auditor.py
+    startCommand: python app.py
+    healthCheckPath: /health
+    envVars:
+      - key: SENTINEL_PASSWORD
+        generateValue: true
