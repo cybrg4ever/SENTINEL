@@ -20,5 +20,21 @@ class AuthTests(unittest.TestCase):
         for attr in ("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=3600"):
             self.assertIn(attr, cookie)
 
+class HeaderTests(unittest.TestCase):
+    def test_hosted_security_headers(self):
+        handler = app.Handler.__new__(app.Handler)
+        from unittest.mock import Mock
+        handler.send_response = Mock()
+        handler.send_header = Mock()
+        handler.end_headers = Mock()
+        handler.wfile = Mock()
+        with patch.object(app, "HOSTED", True):
+            handler.reply(200, b"ok")
+        headers = dict(call.args for call in handler.send_header.call_args_list)
+        self.assertEqual(headers["Strict-Transport-Security"], "max-age=31536000")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertIn("camera=()", headers["Permissions-Policy"])
+
 if __name__ == "__main__":
     unittest.main()
