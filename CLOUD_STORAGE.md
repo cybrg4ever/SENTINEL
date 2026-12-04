@@ -1,0 +1,3 @@
+# Cloud storage foundation
+
+Single administrator only. Install requirements-cloud.txt in a test environment. Configure DATABASE_URL privately and SENTINEL_ARCHIVE_KEY as a securely generated 32-byte hex key in server secrets. Never commit either value. Initialize the schema using archive_store.initialize(). The module uses AES-256-GCM with fresh nonces and revision-bound associated data, and conditional writes prevent stale updates. Preserve the key separately from database backups. This module is not yet exposed through HTTP or connected to the dashboard. Integration tests and deployment are required before use.
