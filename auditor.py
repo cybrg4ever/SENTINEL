@@ -9,6 +9,20 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+CHECK_OBSERVATIONS = {
+    "Unencrypted HTTP": ("transport.http", "Reviewed request used HTTP rather than HTTPS."),
+    "HSTS not observed": ("transport.hsts", "No recognized positive HSTS max-age was found in the reviewed response."),
+    "CSP not observed": ("browser.csp", "No nonempty CSP header or recognized HTML meta CSP was found."),
+    "MIME protection not observed": ("browser.mime", "X-Content-Type-Options was absent or its value did not match nosniff."),
+    "Framing policy not observed": ("browser.framing", "No recognized X-Frame-Options value or CSP frame-ancestors directive was found."),
+    "Referrer policy not explicit": ("browser.referrer", "No nonempty Referrer-Policy header or recognized HTML meta referrer policy was found."),
+    "Cookie without Secure attribute": ("cookie.secure", "A response cookie lacked an explicit Secure attribute; cookie values are not retained."),
+    "Cookie without HttpOnly attribute": ("cookie.httponly", "A response cookie lacked an explicit HttpOnly attribute; cookie values are not retained."),
+    "Cookie without explicit SameSite": ("cookie.samesite", "A response cookie lacked an explicit SameSite attribute; cookie values are not retained."),
+    "HTTP resource references in HTTPS page": ("browser.http_resource", "The reviewed HTML contained one or more explicit HTTP resource references."),
+    "HTTP form destination observed": ("browser.http_form", "The reviewed HTML contained one or more explicit HTTP form destinations. No form was submitted."),
+}
+
 class Policies(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -41,7 +55,9 @@ def assess(headers, scheme, html=None):
     findings = []
     def check(condition, title, fix):
         if condition:
-            findings.append({"severity": "Review", "title": title, "remediation": fix})
+            check_id, observation = CHECK_OBSERVATIONS[title]
+            findings.append({"severity": "Review", "title": title, "remediation": fix,
+                             "check_id": check_id, "observation": observation})
     check(scheme != "https", "Unencrypted HTTP", "Serve the site over HTTPS and redirect HTTP to HTTPS.")
     check(scheme == "https" and not re.search(r"(?:^|;)\s*max-age\s*=\s*[1-9][0-9]*\s*(?:;|$)", values.get("strict-transport-security", ""), re.I), "HSTS not observed", "Configure Strict-Transport-Security after verifying HTTPS readiness.")
     check(html is not None and not values.get("content-security-policy", "").strip() and not policies.csp, "CSP not observed", "Design a restrictive Content-Security-Policy suited to the application.")
@@ -67,7 +83,10 @@ def certificate_review(cert, now=None):
     days = (expiry - now).days
     findings = []
     if days <= 30:
-        findings.append({"severity": "Review", "title": "TLS certificate expiration approaching", "remediation": "Verify certificate renewal before expiration."})
+        findings.append({"severity": "Review", "title": "TLS certificate expiration approaching",
+                         "remediation": "Verify certificate renewal before expiration.",
+                         "check_id": "transport.tls_expiry",
+                         "observation": f"Verified peer certificate expiration: {expiry.isoformat()}; {days} whole days remaining."})
     return {"expires_at": expiry.isoformat(), "days_remaining": days, "verified": True}, findings
 
 def audit(url):
