@@ -11,7 +11,18 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -v
+      - run: python3 -m py_compile app.py auditor.py
+      - run: python3 -m pip install bandit==1.8.6
+      - run: python3 -m bandit -ll -ii app.py auditor.py
   deploy:
+    needs: security
     runs-on: ubuntu-latest
     environment:
       name: github-pages
