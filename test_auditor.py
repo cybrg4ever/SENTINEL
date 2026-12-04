@@ -29,3 +29,16 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
     def test_no_certificate(self):
         self.assertEqual(certificate_review({}), (None, []))
+
+    def test_observation_and_check_identifier(self):
+        rows = assess([], "https", "")
+        mime = next(f for f in rows if f["title"] == "MIME protection not observed")
+        self.assertEqual(mime["check_id"], "browser.mime")
+        self.assertIn("nosniff", mime["observation"])
+        self.assertTrue(all(f["check_id"] and f["observation"] for f in rows))
+
+    def test_cookie_observation_redacts_value(self):
+        rows = assess([("Set-Cookie", "session=synthetic-private-value")], "https", "")
+        cookies = [f for f in rows if f["check_id"].startswith("cookie.")]
+        self.assertEqual(len(cookies), 3)
+        self.assertNotIn("synthetic-private-value", str(cookies))
