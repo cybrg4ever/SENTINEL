@@ -14,6 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from auditor import audit
+import archive_store
+
+CLOUD_READY = False
 
 TARGET = "https://cybrg4ever.github.io/"
 PUBLIC_URL = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
@@ -107,7 +110,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.permitted():
             return
-        if path == "/api/status":
+        if path == "/api/archive":
+            if not CLOUD_READY:
+                self.reply(503, b'{"error":"Cloud storage unavailable"}')
+                return
+            try:
+                revision, projects = archive_store.read_archive()
+                self.reply(200, json.dumps({"revision": revision, "projects": projects}).encode())
+            except Exception:
+                LOG.warning("archive_read_failed")
+                self.reply(503, b'{"error":"Cloud storage unavailable"}')
+        elif path == "/api/status":
             self.reply(200, b'{"enabled":true}')
         elif path == "/workspace":
             self.reply(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
@@ -116,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global LAST_SCAN
-        if self.path not in {"/api/login", "/api/logout", "/api/scan"} or self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != urlsplit(ORIGIN).netloc:
+        if self.path not in {"/api/login", "/api/logout", "/api/scan", "/api/archive"} or self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != urlsplit(ORIGIN).netloc:
             self.reply(403, b'{"error":"Forbidden"}')
             return
         if self.path == "/api/login":
@@ -164,6 +177,26 @@ class Handler(BaseHTTPRequestHandler):
             LOG.info("logout")
             self.reply(200, b'{"ok":true}', extra={"Set-Cookie": cookie_value("", 0)})
             return
+        if self.path == "/api/archive":
+            if not CLOUD_READY:
+                self.reply(503, b'{"error":"Cloud storage unavailable"}')
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 2100000 or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type") != "application/json":
+                    raise ValueError()
+                data = json.loads(self.rfile.read(size))
+                revision = archive_store.write_archive(data["revision"], data["projects"])
+                if revision is None:
+                    self.reply(409, b'{"error":"Revision conflict"}')
+                else:
+                    self.reply(200, json.dumps({"revision": revision}).encode())
+            except (ValueError, KeyError, TypeError):
+                self.reply(400, b'{"error":"Invalid archive"}')
+            except Exception:
+                LOG.warning("archive_write_failed")
+                self.reply(503, b'{"error":"Cloud storage unavailable"}')
+            return
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
             self.reply(400, b'{"error":"Unexpected request body"}')
             return
@@ -185,6 +218,13 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if HOSTED and (not PUBLIC_URL.startswith("https://") or len(PASSWORD) < 24):
         raise SystemExit("Hosted mode requires HTTPS origin and a strong SENTINEL_PASSWORD.")
+    if HOSTED and os.environ.get("DATABASE_URL") and os.environ.get("SENTINEL_ARCHIVE_KEY"):
+        try:
+            archive_store.initialize()
+            CLOUD_READY = True
+            LOG.info("archive_storage_ready")
+        except Exception:
+            LOG.warning("archive_storage_initialization_failed")
     port = int(os.environ.get("PORT", "10000")) if HOSTED else 8765
     print("Serving SENTINEL at " + ORIGIN, flush=True)
     ThreadingHTTPServer(("0.0.0.0" if HOSTED else "127.0.0.1", port), Handler).serve_forever()
