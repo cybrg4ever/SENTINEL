@@ -54,7 +54,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -74,6 +74,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, b'{"error":"Unexpected host"}')
             return
         path = urlsplit(self.path).path
+        if path in {"/brand.webp", "/favicon.webp"}:
+            self.reply(200, Path(__file__).with_name(path[1:]).read_bytes(), "image/webp")
+            return
         if path == "/login" or (path == "/" and not authorized(self.headers.get("Cookie", ""))):
             self.reply(200, Path(__file__).with_name("login.html").read_bytes(), "text/html; charset=utf-8")
             return
