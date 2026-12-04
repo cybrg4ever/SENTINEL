@@ -74,17 +74,29 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, b'{"error":"Unexpected host"}')
             return
         path = urlsplit(self.path).path
+        if path == "/mark.svg":
+            self.reply(200, Path(__file__).with_name("mark.svg").read_bytes(), "image/svg+xml")
+            return
+        if path == "/":
+            self.reply(200, Path(__file__).with_name("home.html").read_bytes(), "text/html; charset=utf-8")
+            return
         if path in {"/brand.webp", "/favicon.webp"}:
             self.reply(200, Path(__file__).with_name(path[1:]).read_bytes(), "image/webp")
             return
-        if path == "/login" or (path == "/" and not authorized(self.headers.get("Cookie", ""))):
+        if path == "/login":
+            if authorized(self.headers.get("Cookie", "")):
+                self.reply(303, b"", extra={"Location": "/workspace"})
+                return
             self.reply(200, Path(__file__).with_name("login.html").read_bytes(), "text/html; charset=utf-8")
+            return
+        if path == "/workspace" and not authorized(self.headers.get("Cookie", "")):
+            self.reply(303, b"", extra={"Location": "/login"})
             return
         if not self.permitted():
             return
         if path == "/api/status":
             self.reply(200, b'{"enabled":true}')
-        elif path == "/":
+        elif path == "/workspace":
             self.reply(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
         else:
             self.reply(404, b'{"error":"Not found"}')
