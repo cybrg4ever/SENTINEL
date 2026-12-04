@@ -1,0 +1,86 @@
+"""Read-only HTTP response security configuration audit. Python 3.10+."""
+import argparse
+import http.client
+import json
+import ssl
+from html.parser import HTMLParser
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+class Policies(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.csp = False
+        self.referrer = False
+    def handle_starttag(self, tag, attrs):
+        if tag != "meta":
+            return
+        a = dict(attrs)
+        content = (a.get("content") or "").strip().lower()
+        if (a.get("http-equiv") or "").lower() == "content-security-policy":
+            self.csp |= bool(re.search(r"(?:^|;)\s*(?:default-src|script-src)\s+\S", content))
+        if (a.get("name") or "").lower() == "referrer":
+            self.referrer |= content in {"no-referrer", "same-origin", "strict-origin", "strict-origin-when-cross-origin", "origin", "origin-when-cross-origin", "no-referrer-when-downgrade", "unsafe-url"}
+
+def assess(headers, scheme, html=None):
+    policies = Policies()
+    if html is not None:
+        policies.feed(html)
+    headers = [(k.lower(), v) for k, v in headers]
+    values = {k: v for k, v in headers}
+    findings = []
+    def check(condition, title, fix):
+        if condition:
+            findings.append({"severity": "Review", "title": title, "remediation": fix})
+    check(scheme != "https", "Unencrypted HTTP", "Serve the site over HTTPS and redirect HTTP to HTTPS.")
+    check(scheme == "https" and not re.search(r"(?:^|;)\s*max-age\s*=\s*[1-9][0-9]*\s*(?:;|$)", values.get("strict-transport-security", ""), re.I), "HSTS not observed", "Configure Strict-Transport-Security after verifying HTTPS readiness.")
+    check(html is not None and not values.get("content-security-policy", "").strip() and not policies.csp, "CSP not observed", "Design a restrictive Content-Security-Policy suited to the application.")
+    check("x-content-type-options" not in values or values["x-content-type-options"].lower() != "nosniff", "MIME protection not observed", "Set X-Content-Type-Options: nosniff.")
+    check(html is not None and values.get("x-frame-options", "").strip().lower() not in {"deny", "sameorigin"} and not re.search(r"(?:^|;)\s*frame-ancestors\s+\S", values.get("content-security-policy", ""), re.I), "Framing policy not observed", "Use CSP frame-ancestors to restrict framing.")
+    check(html is not None and not values.get("referrer-policy", "").strip() and not policies.referrer, "Referrer policy not explicit", "Modern browsers default to strict-origin-when-cross-origin; consider an explicit stricter policy.")
+    for key, value in headers:
+        if key != "set-cookie":
+            continue
+        attrs = {part.strip().split("=", 1)[0].lower() for part in value.split(";")[1:]}
+        check(scheme == "https" and "secure" not in attrs, "Cookie without Secure attribute", "Set Secure on sensitive cookies.")
+        check("httponly" not in attrs, "Cookie without HttpOnly attribute", "Set HttpOnly on session cookies that do not need JavaScript access.")
+        check("samesite" not in attrs, "Cookie without explicit SameSite", "Choose an explicit SameSite policy appropriate to the application.")
+    return findings
+
+def audit(url):
+    u = urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query or u.fragment:
+        raise ValueError("Use an HTTP(S) URL without credentials, query or fragment.")
+    conn = (http.client.HTTPSConnection(u.hostname, u.port, timeout=10, context=ssl.create_default_context())
+            if u.scheme == "https" else http.client.HTTPConnection(u.hostname, u.port, timeout=10))
+    try:
+        conn.request("GET", u.path or "/", headers={"User-Agent": "WebsiteConfigurationAuditor/2.0"})
+        response = conn.getresponse()
+        html = None
+        if response.status == 200 and response.getheader("Content-Type", "").split(";")[0].strip().lower() == "text/html":
+            body = response.read(524289)
+            if len(body) <= 524288:
+                html = body.decode("utf-8", errors="replace")
+        findings = assess(response.getheaders(), u.scheme, html)
+        return {"schema": 1, "status": response.status, "scope": "Single GET response; HTML analysis limited to 512 KiB; no redirects or exploit tests.", "html_reviewed": html is not None, "findings": findings}
+    finally:
+        conn.close()
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("url")
+    p.add_argument("--authorized", action="store_true", help="Confirm permission to assess the URL.")
+    p.add_argument("--output", default="audit-report.json")
+    a = p.parse_args()
+    if not a.authorized:
+        p.error("Confirm permission with --authorized.")
+    try:
+        result = audit(a.url)
+        Path(a.output).write_text(json.dumps(result, indent=2), encoding="utf-8")
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        p.exit(1, "Audit failed: " + type(e).__name__ + "\n")
+    print(f"HTTP {result['status']}; {len(result['findings'])} review items. Report: {a.output}")
+
+if __name__ == "__main__":
+    main()
