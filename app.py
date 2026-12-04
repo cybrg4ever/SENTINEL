@@ -1,5 +1,9 @@
 """Restricted, read-only assessment demo for local or Render hosting."""
 import secrets
+import logging
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+LOG = logging.getLogger("sentinel.security")
 from http.cookies import SimpleCookie
 import hmac
 import json
@@ -42,6 +46,12 @@ def cookie_value(token, age):
     return f"sentinel_session={token}; Path=/; Max-Age={age}; HttpOnly; Secure; SameSite=Strict"
 
 class Handler(BaseHTTPRequestHandler):
+    server_version = "SENTINEL"
+    sys_version = ""
+
+    def log_request(self, code="-", size="-"):
+        LOG.info("http method=%s status=%s", self.command, code)
+
     def setup(self):
         super().setup()
         self.connection.settimeout(15)
@@ -54,6 +64,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if HOSTED:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
@@ -129,7 +142,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(429, b'{"error":"Rate limit"}', extra={"Retry-After": "60"})
                     return
                 LOGIN_ATTEMPTS.append(now)
-                if username != "sentinel" or not hmac.compare_digest(password.encode(), PASSWORD.encode()):
+                if not PASSWORD or username != "sentinel" or not hmac.compare_digest(password.encode(), PASSWORD.encode()):
+                    LOG.warning("login_rejected")
                     self.reply(401, b'{"error":"Invalid credentials"}')
                     return
                 for token in list(SESSIONS):
@@ -139,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
                     SESSIONS.pop(next(iter(SESSIONS)))
                 token = secrets.token_urlsafe(32)
                 SESSIONS[token] = now + SESSION_TTL
+                LOG.info("login_success")
             self.reply(200, b'{"ok":true}', extra={"Set-Cookie": cookie_value(token, SESSION_TTL)})
             return
         if not self.permitted():
@@ -146,6 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/logout":
             with LOCK:
                 SESSIONS.pop(session_token(self.headers.get("Cookie", "")), None)
+            LOG.info("logout")
             self.reply(200, b'{"ok":true}', extra={"Set-Cookie": cookie_value("", 0)})
             return
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
@@ -158,9 +174,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             LAST_SCAN = now
         try:
+            LOG.info("assessment_started")
             result = audit(TARGET)
+            LOG.info("assessment_completed")
             self.reply(200, json.dumps(result).encode())
         except Exception:
+            LOG.warning("assessment_failed")
             self.reply(502, b'{"error":"Assessment failed; check connectivity."}')
 
 if __name__ == "__main__":
