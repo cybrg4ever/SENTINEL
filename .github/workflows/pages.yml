@@ -20,16 +20,15 @@ jobs:
         with:
           fetch-depth: 0
       - run: python3 -m unittest discover -v
-      - run: python3 -m py_compile app.py auditor.py
+      - run: python3 -m py_compile app.py auditor.py archive_store.py
       - run: python3 -m pip install bandit==1.8.6
-      - run: python3 -m bandit -ll -ii app.py auditor.py
+      - run: python3 -m bandit -ll -ii app.py auditor.py archive_store.py
       - name: Audit declared application dependencies
         run: |
           python3 -m pip install pip-audit==2.9.0
+          python3 -m pip_audit -r requirements-cloud.txt
           if [ -f requirements.txt ]; then
             python3 -m pip_audit -r requirements.txt
-          else
-            echo 'No requirements.txt: current application uses the Python standard library.'
           fi
       - name: Secret exposure prevention
         uses: gitleaks/gitleaks-action@v2
