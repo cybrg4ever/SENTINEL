@@ -3,7 +3,7 @@ services:
     name: sentinel-security
     runtime: python
     plan: free
-    buildCommand: python -m py_compile app.py auditor.py
+    buildCommand: pip install -r requirements-cloud.txt && python -m py_compile app.py auditor.py archive_store.py
     startCommand: python app.py
     healthCheckPath: /health
     envVars:
