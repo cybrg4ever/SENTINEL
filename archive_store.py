@@ -2,6 +2,7 @@
 import json
 import os
 import secrets
+import re
 
 AAD = b"sentinel:archive:v1"
 MAX_BYTES = 2_000_000
@@ -42,6 +43,19 @@ def read_archive():
     blob = bytes(blob)
     return revision, json.loads(cipher.decrypt(blob[:12], blob[12:], AAD + str(revision).encode()))
 
+CREDENTIAL_PATTERN = re.compile(
+    r'-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----|'
+    r'\bBearer\s+[A-Za-z0-9._~+/-]{16,}|'
+    r'\b(?:ghp_|github_pat_|sk_live_|AKIA)[A-Za-z0-9_]{12,}|'
+    r'"(?:password|access_token|refresh_token|client_secret|api_key)"\s*:\s*"[^"]+"',
+    re.IGNORECASE,
+)
+
+def reject_sensitive_archive(raw):
+    """Reject selected credential patterns without logging matched values."""
+    if CREDENTIAL_PATTERN.search(raw.decode("utf-8")):
+        raise ValueError("Possible sensitive credentials in archive")
+
 def write_archive(expected_revision, projects):
     if type(expected_revision) is not int or not 0 <= expected_revision < 2**63-1:
         raise ValueError("Invalid revision")
@@ -50,6 +64,7 @@ def write_archive(expected_revision, projects):
     raw = json.dumps(projects, ensure_ascii=True, allow_nan=False).encode()
     if len(raw) > MAX_BYTES:
         raise ValueError("Archive exceeds storage limit")
+    reject_sensitive_archive(raw)
     driver, cipher, url = configuration()
     revision = expected_revision + 1
     nonce = secrets.token_bytes(12)
