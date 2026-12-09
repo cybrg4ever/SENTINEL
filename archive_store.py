@@ -15,7 +15,16 @@ def configuration():
     return psycopg, AESGCM(key), os.environ["DATABASE_URL"]
 
 def initialize():
-    driver, _, url = configuration()
+    driver, cipher, url = configuration()
+    # Verify encryption and database round trip without modifying saved archives.
+    nonce = secrets.token_bytes(12)
+    sample = b"sentinel archive readiness"
+    blob = nonce + cipher.encrypt(nonce, sample, AAD)
+    with driver.connect(url, connect_timeout=5) as conn:
+        row = conn.execute("SELECT %s::bytea", (blob,)).fetchone()
+        returned = bytes(row[0])
+        if cipher.decrypt(returned[:12], returned[12:], AAD) != sample:
+            raise RuntimeError("Archive readiness check failed")
     with driver.connect(url, connect_timeout=5) as conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS sentinel_archive (
             id integer PRIMARY KEY CHECK (id = 1),
