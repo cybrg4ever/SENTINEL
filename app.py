@@ -121,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                 LOG.warning("archive_read_failed")
                 self.reply(503, b'{"error":"Cloud storage unavailable"}')
         elif path == "/api/status":
-            self.reply(200, b'{"enabled":true}')
+            self.reply(200, json.dumps({"enabled": True, "cloud_ready": CLOUD_READY}).encode())
         elif path == "/workspace":
             self.reply(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
         else:
@@ -225,6 +225,8 @@ if __name__ == "__main__":
             LOG.info("archive_storage_ready")
         except Exception:
             LOG.warning("archive_storage_initialization_failed")
+    elif HOSTED:
+        LOG.warning("archive_storage_configuration_missing")
     port = int(os.environ.get("PORT", "10000")) if HOSTED else 8765
     print("Serving SENTINEL at " + ORIGIN, flush=True)
     ThreadingHTTPServer(("0.0.0.0" if HOSTED else "127.0.0.1", port), Handler).serve_forever()
