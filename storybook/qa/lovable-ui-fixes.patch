@@ -1,0 +1,83 @@
+--- a/src/routes/settings.tsx
++++ b/src/routes/settings.tsx
+@@ -61,8 +61,8 @@
+   onChange: (value: V) => void;
+ }) {
+   return (
+-    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-3">
+-      {options.map((option) => {
++    <div role="radiogroup" aria-label={label} className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
++      {options.map((option, index) => {
+         const selected = value === option.value;
+         return (
+           <button
+@@ -70,16 +70,34 @@
+             type="button"
+             role="radio"
+             aria-checked={selected}
++            tabIndex={selected ? 0 : -1}
++            onKeyDown={(event) => {
++              const key = event.key;
++              let next: number;
++              if (key === "ArrowRight" || key === "ArrowDown")
++                next = (index + 1) % options.length;
++              else if (key === "ArrowLeft" || key === "ArrowUp")
++                next = (index - 1 + options.length) % options.length;
++              else if (key === "Home") next = 0;
++              else if (key === "End") next = options.length - 1;
++              else return;
++              event.preventDefault();
++              onChange(options[next].value);
++              const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
++                '[role="radio"]',
++              );
++              buttons?.[next]?.focus();
++            }}
+             onClick={() => onChange(option.value)}
+             className={cn(
+               "flex cursor-pointer items-center gap-3 rounded-lg border bg-background/50 p-3 text-left transition-colors duration-150 hover:border-primary/50",
+               selected && "border-primary bg-accent/50",
+             )}
+           >
+-            <option.icon className="size-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+-            <span className="flex-1 font-medium">{option.label}</span>
++            <option.icon className="size-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
++            <span className="min-w-0 flex-1 break-words font-medium">{option.label}</span>
+             {selected ? (
+-              <Check className="size-4 text-highlight" strokeWidth={2} aria-hidden="true" />
++              <Check className="size-4 shrink-0 text-highlight" strokeWidth={2} aria-hidden="true" />
+             ) : null}
+           </button>
+         );
+--- a/src/routes/screens.tsx
++++ b/src/routes/screens.tsx
+@@ -335,7 +335,7 @@
+   children: ReactNode;
+ }) {
+   return (
+-    <Panel className="flex flex-col">
++    <Panel className="flex min-w-0 flex-col">
+       <PanelHeader title={title} description={note} />
+       <div className="flex flex-1 flex-col justify-center">{children}</div>
+     </Panel>
+@@ -373,9 +373,9 @@
+         </p>
+       </div>
+ 
+-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
++      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+         {shown.map((screen) => (
+-          <li key={screen.path}>
++          <li key={screen.path} className="min-w-0">
+             <Panel className="flex h-full flex-col p-3">
+               <ScreenThumb kind={screen.thumb} />
+               <div className="mt-3 flex items-start justify-between gap-3">
+@@ -427,7 +427,7 @@
+         Every record list can be switched between these four states with the “Preview state” control
+         under its table.
+       </p>
+-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
++      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+         <StatePanel title="Sample data" note="Static demo records">
+           <ul>
+             {findings.slice(0, 4).map((finding) => (
