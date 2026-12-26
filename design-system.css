@@ -1,0 +1,87 @@
+/* SENTINEL visual foundation, ported from the approved Design Lab.
+   Scoped to presentation: existing navigation and assessment logic are unchanged. */
+:root {
+  --sentinel-canvas: #101214;
+  --sentinel-surface: #191d20;
+  --sentinel-surface-raised: #20272b;
+  --sentinel-border: #394249;
+  --sentinel-text: #e4e9eb;
+  --sentinel-muted: #a7b5bc;
+  --sentinel-accent: #a3cdd5;
+  --sentinel-ring: #89d7e4;
+  --sentinel-nav: #191c1f;
+  --sentinel-nav-active: #242b2f;
+  --sentinel-radius: 12px;
+  --sentinel-control-radius: 8px;
+  --sentinel-duration: 180ms;
+  --sentinel-panel: linear-gradient(145deg, var(--sentinel-surface-raised), var(--sentinel-surface) 62%);
+}
+@media screen {
+  #workspace-nav {
+    min-height: 62px !important;
+    background: var(--sentinel-nav) !important;
+    border-bottom-color: var(--sentinel-border);
+    box-shadow: 0 4px 18px rgb(0 0 0 / 18%);
+  }
+  #workspace-nav .original-tower { object-fit: contain; aspect-ratio: 42 / 48; height: auto; }
+  #workspace-nav .original-wordmark { flex-shrink: 1; max-width: 100%; height: auto; }
+  #workspace-nav #drawer-toggle,
+  #workspace-nav #overview-home,
+  #workspace-nav #experience-mode,
+  #drawer-close {
+    min-height: 38px;
+    border-radius: var(--sentinel-control-radius);
+    transition: color var(--sentinel-duration), background-color var(--sentinel-duration), border-color var(--sentinel-duration);
+  }
+  #workspace-nav #drawer-toggle:hover, #workspace-nav #overview-home:hover, #drawer-close:hover {
+    background-color: var(--sentinel-nav-active);
+    color: var(--sentinel-text);
+    border-color: var(--sentinel-accent);
+  }
+  #nav-drawer {
+    background: var(--sentinel-nav);
+    border-right: 1px solid var(--sentinel-border);
+    box-shadow: 12px 0 32px rgb(0 0 0 / 30%);
+  }
+  #nav-drawer[open] { animation: sentinel-drawer-in var(--sentinel-duration) ease-out both; }
+  @keyframes sentinel-drawer-in { from { transform: translateX(-12px); opacity: .5; } to { transform: translateX(0); opacity: 1; } }
+  #nav-drawer .drawer-head { background: var(--sentinel-nav); min-height: 62px; }
+  #drawer-links summary { color: var(--sentinel-muted); border-radius: var(--sentinel-control-radius); }
+  #drawer-links button { transition: color var(--sentinel-duration), background-color var(--sentinel-duration); }
+  #drawer-links button[aria-current="page"] { box-shadow: inset 3px 0 var(--sentinel-ring); }
+  .overview-box {
+    border-radius: var(--sentinel-radius);
+    background: var(--sentinel-panel);
+    box-shadow: inset 0 1px rgb(255 255 255 / 3%);
+    padding: 20px;
+  }
+  .overview-box legend { border-color: var(--sentinel-border); color: var(--sentinel-muted); }
+  .overview-severity strong { font-variant-numeric: tabular-nums; font-weight: 650; }
+  .overview-severity small { overflow-wrap: anywhere; }
+  .module-card {
+    border-radius: var(--sentinel-radius) !important;
+    background: var(--sentinel-panel) !important;
+    transition: color var(--sentinel-duration), background-color var(--sentinel-duration), border-color var(--sentinel-duration);
+  }
+  #workspace-nav button:focus-visible,
+  #nav-drawer button:focus-visible,
+  #nav-drawer summary:focus-visible,
+  .overview-box button:focus-visible,
+  .module-card:focus-visible {
+    outline: 2px solid var(--sentinel-ring);
+    outline-offset: 2px;
+  }
+}
+@media screen and (max-width: 520px) {
+  #workspace-nav .brandlock { min-width: 0; flex: 1 1 auto; }
+  #workspace-nav #drawer-toggle, #workspace-nav #overview-home { flex: 0 0 auto; padding: 8px 10px; }
+  .overview-box { padding: 14px; }
+  .overview-severity { gap: 8px; }
+}
+@media screen and (max-width: 360px) {
+  #workspace-nav .original-wordmark { width: 76px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #nav-drawer[open] { animation: none; }
+  #workspace-nav button, #nav-drawer button, #drawer-links summary, .module-card { transition: none !important; }
+}
