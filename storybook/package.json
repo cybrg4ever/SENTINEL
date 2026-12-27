@@ -1,0 +1,26 @@
+{
+  "name": "sentinel-storybook-lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5",
+    "storybook": "^11.1.0",
+    "@storybook/html-vite": "^11.1.0",
+    "@chromatic-com/storybook": "latest",
+    "@storybook/addon-vitest": "^11.1.0",
+    "@storybook/addon-a11y": "^11.1.0",
+    "@storybook/addon-docs": "^11.1.0",
+    "vitest": "latest",
+    "@vitest/browser-playwright": "latest",
+    "@vitest/coverage-v8": "latest",
+    "playwright": "latest"
+  }
+}

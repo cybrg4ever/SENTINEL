@@ -1,0 +1,28 @@
+.foundation{box-sizing:border-box;width:100%;max-width:1120px;margin:auto;min-width:0;padding:clamp(16px,4vw,32px)}
+.foundation h1{font-size:24px;line-height:1.2;margin:0 0 6px}
+.foundation h2{font-size:15px;margin:0 0 14px}
+.foundation p{color:#a7b5bc;margin:0 0 16px}
+.foundation-picker{border:0;padding:0;margin:20px 0;display:flex;gap:16px;flex-wrap:wrap}
+.foundation-picker legend{padding:0 0 8px;color:#a7b5bc}
+.foundation input{accent-color:#89d7e4}
+.foundation input:focus-visible{outline:2px solid #89d7e4;outline-offset:3px}
+.foundation-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:10px}
+.foundation-icon{background:#191d20;border:1px solid #394249;border-radius:12px;min-width:0;display:grid;gap:5px;padding:12px}
+.foundation-icon strong{font-size:13px}
+.foundation-icon small{font-size:11px;color:#a7b5bc;overflow-wrap:anywhere}
+.foundation-symbol{color:#a3cdd5;width:38px;height:38px;display:grid;place-items:center;background:#252a2e;border-radius:8px;margin-bottom:5px}
+.foundation-toggle{display:flex;gap:8px;align-items:center;margin:20px 0}
+.foundation-motion-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
+.foundation-motion-cards section{background:#191d20;border:1px solid #394249;border-radius:12px;padding:16px;min-width:0}
+.foundation .foundation-action{display:inline-flex;align-items:center;gap:8px;transition:background-color 150ms ease,color 150ms ease,border-color 150ms ease;max-width:100%;text-align:left}
+.foundation .foundation-action:hover{transform:none}
+.foundation-motion-cards p{margin:12px 0 0;font-size:12px}
+.foundation-dialog{color:#e4e9eb;background:#191d20;border:1px solid #394249;border-radius:12px;padding:20px;width:min(420px,calc(100% - 32px));max-width:100%;box-sizing:border-box}
+.foundation-dialog[open]{animation:foundation-enter 200ms ease-out both}
+.foundation-dialog::backdrop{background:rgb(0 0 0 / 60%)}
+.foundation-dialog header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}
+.foundation-dialog h2{margin:0}
+.foundation .foundation-close{padding:6px;display:grid;place-items:center}
+@keyframes foundation-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.foundation.reduce-motion *, .foundation.reduce-motion *::before, .foundation.reduce-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){.foundation *, .foundation *::before, .foundation *::after{animation:none!important;transition:none!important}}
